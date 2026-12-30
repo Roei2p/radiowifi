@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>התקנת תוכנה | WiFi Radio</title>
+<style>
+@font-face{font-family:Pacifico;src:url(fonts/pacifico-latin-400-normal.woff2)}
+@font-face{font-family:Rubik;src:url(fonts/rubik-hebrew-wght-normal.woff2);font-weight:300 900;unicode-range:U+0590-05FF}
+@font-face{font-family:Rubik;src:url(fonts/rubik-latin-wght-normal.woff2);font-weight:300 900;unicode-range:U+0000-00FF}
+@font-face{font-family:Secular;src:url(fonts/secular-one-hebrew-400-normal.woff2);unicode-range:U+0590-05FF}
+@font-face{font-family:Secular;src:url(fonts/secular-one-latin-400-normal.woff2);unicode-range:U+0000-00FF}
+:root{--n:#0a1b55}*{box-sizing:border-box}body{margin:0;background:#fcf9f3;color:var(--n);font:18px/1.6 Rubik,sans-serif}
+.w{max-width:760px;margin:auto;padding:0 20px}header{background:#ffcf4a;padding:18px 0 44px}header a{font:27px/1.4 Pacifico;color:inherit;text-decoration:none;direction:ltr;display:inline-block;margin-bottom:36px}
+h1{font:400 clamp(34px,6vw,54px)/1.1 Secular;margin:0 0 10px;text-wrap:balance}h2{font:400 26px/1.2 Secular;margin:0 0 6px}p{margin:0 0 14px}section{padding:32px 0;border-bottom:2px solid #e9e2d6}section[aria-disabled=true]{opacity:.45}
+button,label.f{font:600 18px Rubik,sans-serif;min-height:52px;padding:0 22px;border-radius:12px;border:2px solid var(--n);background:none;color:var(--n);cursor:pointer;display:inline-flex;align-items:center}button.p{background:var(--n);color:#fff}button:disabled{opacity:.5;cursor:default}
+:focus-visible,input:focus-visible+label{outline:3px solid #2f8bff;outline-offset:3px}input[type=file]{position:absolute;opacity:0;width:1px;height:1px}.a{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+progress{width:100%;height:14px;accent-color:#2f9e58;margin-top:14px}#st{font-weight:600;min-height:1.6em}pre{background:var(--n);color:#dfe7ff;padding:14px;border-radius:12px;direction:ltr;text-align:left;font:14px/1.5 monospace;max-height:260px;overflow:auto;white-space:pre-wrap}[hidden]{display:none!important}
+</style></head><body>
+<header><div class="w"><a href="./">WiFi Radio</a><h1>להתקין את התוכנה על הכרטיס</h1><p>במחשב, בדפדפן Chrome או Edge, עם כבל USB שמעביר נתונים.</p></div></header>
+<main class="w">
+<section id="no" hidden><h2>הדפדפן הזה לא יכול לדבר עם הכרטיס</h2><p>צריך לפתוח את העמוד במחשב, ב-Chrome או ב-Edge. בטלפון זה לא יעבוד.</p></section>
+<section><h2>1. מחברים</h2><p>מחברים את הכרטיס למחשב ובוחרים אותו ברשימה. אם הוא לא מופיע: מחזיקים את הכפתור BOOT, לוחצים פעם על RESET ומשחררים.</p><div class="a"><button class="p" id="c">לחבר את הכרטיס</button></div></section>
+<section id="s2" aria-disabled="true"><h2>2. שומרים את התוכנה הקיימת</h2><p>ההתקנה מוחקת את מה שיש על הכרטיס עכשיו. הגיבוי יורד כקובץ למחשב, ואפשר להחזיר אותו בשלב 3 בדיוק כמו תוכנה חדשה. הוא כולל גם את סיסמת ה-WiFi השמורה, אז לא שולחים אותו לאף אחד.</p><div class="a"><button id="b" disabled>להוריד גיבוי</button></div></section>
+<section id="s3" aria-disabled="true"><h2>3. מתקינים</h2><p>בוחרים את קובץ התוכנה, שמסתיים ב-bin.</p><div class="a"><input type="file" id="f" accept=".bin" disabled><label class="f" for="f" id="fl">לבחור קובץ</label><button class="p" id="g" disabled>להתקין</button></div></section>
+<section><h2>מצב</h2><p id="st" role="status">מחכה לחיבור.</p><progress id="pr" max="100" value="0" hidden></progress><div class="a"><button id="l" hidden>מה הכרטיס אומר?</button><button id="cp" hidden>להעתיק</button></div><pre id="o" hidden></pre></section>
+</main>
+<script type="module">
+const $=i=>document.getElementById(i),say=t=>$('st').textContent=t,pct=(a,b)=>{$('pr').hidden=false;$('pr').value=100*a/b};
+let T,L,port,size=0,img,backed=false,busy=false;
+if(!('serial' in navigator)){$('no').hidden=false;$('c').disabled=true;say('הדפדפן הזה לא מתאים.')}
+const lock=v=>{busy=v;for(const i of['b','f','g'])$(i).disabled=v||!L||(i==='g'&&!img);$('c').disabled=v||!!L};
+const fail=(t,e)=>{console.error(e);say(t+' ('+(e&&e.message||e)+')')};
+addEventListener('beforeunload',e=>{if(busy)e.preventDefault()});
+$('c').onclick=async()=>{try{port=await navigator.serial.requestPort()}catch{return say('לא נבחר כרטיס.')}lock(true);say('מתחבר.');
+try{const{ESPLoader,Transport}=await import('./tools/esptool.js');T=new Transport(port,false);const l=new ESPLoader({transport:T,baudrate:921600,romBaudrate:115200,terminal:{clean(){},write(){},writeLine(){}}});const chip=await l.main();
+if(!/S3/.test(chip)){await T.disconnect();lock(false);return say(`זה ${chip}. התוכנה מתאימה רק ל-ESP32-S3.`)}
+const id=await l.readFlashId();size=2**((id>>16)&255);L=l;for(const i of['s2','s3'])$(i).setAttribute('aria-disabled','false');say(`מחובר: ${chip}, זיכרון ${size/1048576}MB.`);if(size<16777216)say(`מחובר, אבל לכרטיס יש רק ${size/1048576}MB והתוכנה בנויה ל-16MB. לא להתקין, ולשלוח לי את הדגם.`)}
+catch(e){try{await T?.disconnect()}catch{}T=L=null;fail('החיבור נכשל. להחזיק BOOT, ללחוץ RESET ולנסות שוב.',e)}lock(false)};
+$('b').onclick=async()=>{lock(true);say('קורא את הכרטיס. זה לוקח כמה דקות, לא לנתק.');try{const d=await L.readFlash(0,size,(_,a,b)=>pct(a,b));const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([d]));a.download='radio-backup.bin';a.click();backed=true;say('הגיבוי ירד למחשב.')}catch(e){fail('הגיבוי נכשל. שום דבר לא נמחק.',e)}lock(false)};
+$('f').onchange=async e=>{const f=e.target.files[0];if(!f)return;const d=new Uint8Array(await f.arrayBuffer());if(d[0]!==0xE9||(d.length!==size&&(d[0x8000]!==0xAA||d[0x8001]!==0x50))){img=null;lock(false);return say('זה לא קובץ תוכנה מלא לכרטיס.')}if(size&&d.length>size){img=null;lock(false);return say('הקובץ גדול מהזיכרון של הכרטיס.')}img=d;$('fl').textContent=f.name;say('הקובץ תקין. אפשר להתקין.');lock(false)};
+$('g').onclick=async()=>{if(!backed&&!confirm('לא נשמר גיבוי. התוכנה שעל הכרטיס תימחק ולא יהיה אפשר להחזיר אותה. להמשיך?'))return;lock(true);say('מתקין. לא לנתק.');
+try{await L.writeFlash({fileArray:[{data:img,address:0}],flashMode:'keep',flashFreq:'keep',flashSize:'keep',eraseAll:false,compress:true,reportProgress:(_,a,b)=>pct(a,b)});await L.after('hard_reset');await T.disconnect();L=T=null;for(const i of['s2','s3'])$(i).setAttribute('aria-disabled','true');say('הותקן. אם המסך לא נדלק, ללחוץ פעם על RESET.');$('l').hidden=false}catch(e){fail('ההתקנה נעצרה. הכרטיס לא נפגע, אפשר לנסות שוב.',e)}lock(false)};
+$('l').onclick=async()=>{$('l').disabled=true;$('o').hidden=$('cp').hidden=false;$('o').textContent='';try{await port.open({baudRate:115200});const r=port.readable.getReader(),d=new TextDecoder;for(;;){const{value,done}=await r.read();if(done)break;$('o').textContent=($('o').textContent+d.decode(value,{stream:true})).slice(-20000);$('o').scrollTop=1e9}}catch(e){fail('הקריאה נעצרה. לנתק ולחבר את הכבל.',e)}$('l').disabled=false};
+$('cp').onclick=()=>navigator.clipboard.writeText($('o').textContent).then(()=>say('הועתק.'));
+</script></body></html>
