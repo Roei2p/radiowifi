@@ -17,27 +17,37 @@ progress{width:100%;height:14px;accent-color:#2f9e58;margin-top:14px}#st{font-we
 <header><div class="w"><a href="./">WiFi Radio</a><h1>להתקין את התוכנה על הכרטיס</h1><p>במחשב, בדפדפן Chrome או Edge, עם כבל USB שמעביר נתונים.</p></div></header>
 <main class="w">
 <section id="no" hidden><h2>הדפדפן הזה לא יכול לדבר עם הכרטיס</h2><p>צריך לפתוח את העמוד במחשב, ב-Chrome או ב-Edge. בטלפון זה לא יעבוד.</p></section>
-<section><h2>1. מחברים</h2><p>מחברים את הכרטיס למחשב ובוחרים אותו ברשימה. אם הוא לא מופיע: מחזיקים את הכפתור BOOT, לוחצים פעם על RESET ומשחררים.</p><div class="a"><button class="p" id="c">לחבר את הכרטיס</button></div></section>
+<section><h2>1. מחברים</h2><p>מחברים את הכרטיס למחשב ובוחרים אותו ברשימה. אם הוא לא מופיע או תקוע: מחזיקים את BOOT, לוחצים פעם על RESET, ואז משחררים את BOOT.</p><div class="a"><button class="p" id="c">לחבר את הכרטיס</button></div></section>
 <section id="s2" aria-disabled="true"><h2>2. שומרים את התוכנה הקיימת</h2><p>ההתקנה מוחקת את מה שיש על הכרטיס עכשיו. הגיבוי יורד כקובץ למחשב, ואפשר להחזיר אותו בשלב 3 בדיוק כמו תוכנה חדשה. הוא כולל גם את סיסמת ה-WiFi השמורה, אז לא שולחים אותו לאף אחד.</p><div class="a"><button id="b" disabled>להוריד גיבוי</button></div></section>
 <section id="s3" aria-disabled="true"><h2>3. מתקינים</h2><p>בוחרים את קובץ התוכנה, שמסתיים ב-bin.</p><div class="a"><input type="file" id="f" accept=".bin" disabled><label class="f" for="f" id="fl">לבחור קובץ</label><button class="p" id="g" disabled>להתקין</button></div></section>
-<section><h2>מצב</h2><p id="st" role="status">מחכה לחיבור.</p><progress id="pr" max="100" value="0" hidden></progress><div class="a"><button id="l" hidden>מה הכרטיס אומר?</button><button id="cp" hidden>להעתיק</button></div><pre id="o" hidden></pre></section>
+<section><h2>מצב</h2><p id="st" role="status">מחכה לחיבור.</p><progress id="pr" max="100" value="0" hidden></progress><div class="a"><button id="l">מה הכרטיס אומר?</button><button id="cp" hidden>להעתיק</button></div><pre id="o" hidden></pre></section>
 </main>
 <script type="module">
 const $=i=>document.getElementById(i),say=t=>$('st').textContent=t,pct=(a,b)=>{$('pr').hidden=false;$('pr').value=100*a/b};
-let T,L,port,size=0,img,backed=false,busy=false;
+let T,L,R,port,size=0,img,backed=false,busy=false;
 if(!('serial' in navigator)){$('no').hidden=false;$('c').disabled=true;say('הדפדפן הזה לא מתאים.')}
 const lock=v=>{busy=v;for(const i of['b','f','g'])$(i).disabled=v||!L||(i==='g'&&!img);$('c').disabled=v||!!L};
 const fail=(t,e)=>{console.error(e);say(t+' ('+(e&&e.message||e)+')')};
 addEventListener('beforeunload',e=>{if(busy)e.preventDefault()});
-$('c').onclick=async()=>{try{port=await navigator.serial.requestPort()}catch{return say('לא נבחר כרטיס.')}lock(true);say('מתחבר.');
-try{const{ESPLoader,Transport}=await import('./tools/esptool.js');T=new Transport(port,false);const l=new ESPLoader({transport:T,baudrate:921600,romBaudrate:115200,terminal:{clean(){},write(){},writeLine(){}}});const chip=await l.main();
+const usb=()=>{const i=port.getInfo();return i.usbVendorId?i.usbVendorId.toString(16)+':'+(i.usbProductId||0).toString(16):''};
+const hush=async()=>{if(!R)return;const r=R;R=null;try{await r.cancel()}catch{}try{r.releaseLock()}catch{}try{await port.close()}catch{}};
+// a stuck card was put in install mode by hand, and a reset would take it out of there: the first try does not reset
+$('c').onclick=async()=>{await hush();try{port=await navigator.serial.requestPort()}catch{return say('לא נבחר כרטיס.')}$('l').hidden=false;if(!usb())return say('זה לא כרטיס USB. ללחוץ שוב על "לחבר את הכרטיס" ולבחור שורה אחרת.');lock(true);let err;
+try{const{ESPLoader,Transport}=await import('./tools/esptool.js');let chip,l;
+for(const[i,mode]of['no_reset','default_reset','usb_reset'].entries()){say(`מתחבר. ניסיון ${i+1} מתוך 3, כמה שניות.`);T=new Transport(port,false);l=new ESPLoader({transport:T,baudrate:460800,romBaudrate:115200,terminal:{clean(){},write(){},writeLine(){}}});
+try{chip=await l.main(mode);break}catch(e){err=e;console.error(mode,e);try{await T.disconnect()}catch{}try{await port.close()}catch{}}}
+if(!chip)throw err;
 if(!/S3/.test(chip)){await T.disconnect();lock(false);return say(`זה ${chip}. התוכנה מתאימה רק ל-ESP32-S3.`)}
 const id=await l.readFlashId();size=2**((id>>16)&255);L=l;for(const i of['s2','s3'])$(i).setAttribute('aria-disabled','false');say(`מחובר: ${chip}, זיכרון ${size/1048576}MB.`);if(size<16777216)say(`מחובר, אבל לכרטיס יש רק ${size/1048576}MB והתוכנה בנויה ל-16MB. לא להתקין, ולשלוח לי את הדגם.`)}
-catch(e){try{await T?.disconnect()}catch{}T=L=null;fail('החיבור נכשל. להחזיק BOOT, ללחוץ RESET ולנסות שוב.',e)}lock(false)};
+catch(e){try{await T?.disconnect()}catch{}T=L=null;fail(`החיבור נכשל (${usb()}). להחזיק BOOT, ללחוץ פעם על RESET, לשחרר את BOOT, ואז ללחוץ שוב על "לחבר את הכרטיס".`,e)}lock(false)};
 $('b').onclick=async()=>{lock(true);say('קורא את הכרטיס. זה לוקח כמה דקות, לא לנתק.');try{const d=await L.readFlash(0,size,(_,a,b)=>pct(a,b));const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([d]));a.download='radio-backup.bin';a.click();backed=true;say('הגיבוי ירד למחשב.')}catch(e){fail('הגיבוי נכשל. שום דבר לא נמחק.',e)}lock(false)};
 $('f').onchange=async e=>{const f=e.target.files[0];if(!f)return;const d=new Uint8Array(await f.arrayBuffer());if(d[0]!==0xE9||(d.length!==size&&(d[0x8000]!==0xAA||d[0x8001]!==0x50))){img=null;lock(false);return say('זה לא קובץ תוכנה מלא לכרטיס.')}if(size&&d.length>size){img=null;lock(false);return say('הקובץ גדול מהזיכרון של הכרטיס.')}img=d;$('fl').textContent=f.name;say('הקובץ תקין. אפשר להתקין.');lock(false)};
 $('g').onclick=async()=>{if(!backed&&!confirm('לא נשמר גיבוי. התוכנה שעל הכרטיס תימחק ולא יהיה אפשר להחזיר אותה. להמשיך?'))return;lock(true);say('מתקין. לא לנתק.');
 try{await L.writeFlash({fileArray:[{data:img,address:0}],flashMode:'keep',flashFreq:'keep',flashSize:'keep',eraseAll:false,compress:true,reportProgress:(_,a,b)=>pct(a,b)});await L.after('hard_reset');await T.disconnect();L=T=null;for(const i of['s2','s3'])$(i).setAttribute('aria-disabled','true');say('הותקן. אם המסך לא נדלק, ללחוץ פעם על RESET.');$('l').hidden=false}catch(e){fail('ההתקנה נעצרה. הכרטיס לא נפגע, אפשר לנסות שוב.',e)}lock(false)};
-$('l').onclick=async()=>{$('l').disabled=true;$('o').hidden=$('cp').hidden=false;$('o').textContent='';try{await port.open({baudRate:115200});const r=port.readable.getReader(),d=new TextDecoder;for(;;){const{value,done}=await r.read();if(done)break;$('o').textContent=($('o').textContent+d.decode(value,{stream:true})).slice(-20000);$('o').scrollTop=1e9}}catch(e){fail('הקריאה נעצרה. לנתק ולחבר את הכבל.',e)}$('l').disabled=false};
+$('l').onclick=async()=>{if(L)return say('כדי לקרוא את הכרטיס: לרענן את העמוד וללחוץ כאן לפני שמתחברים.');await hush();if(!port)try{port=await navigator.serial.requestPort()}catch{return say('לא נבחר כרטיס.')}$('l').disabled=true;$('o').hidden=$('cp').hidden=false;$('o').textContent='';say('מקשיב לכרטיס. ללחוץ פעם על RESET, לחכות חצי דקה ולהעתיק.');
+for(let n=0;n<40;n++){try{await port.open({baudRate:115200});$('l').disabled=false;const r=R=port.readable.getReader(),d=new TextDecoder;for(;;){const{value,done}=await r.read();if(done||R!==r)break;$('o').textContent=($('o').textContent+d.decode(value,{stream:true})).slice(-20000);$('o').scrollTop=1e9}if(R!==r)return}
+catch(e){console.error(e);if(R){try{R.releaseLock()}catch{}R=null}try{await port.close()}catch{}}
+await new Promise(f=>setTimeout(f,500));if(busy)return;const a=await navigator.serial.getPorts();port=a.find(x=>x.getInfo().usbVendorId===port.getInfo().usbVendorId)||port}
+$('l').disabled=false;say('הכרטיס לא עונה. ללחוץ על RESET ולנסות שוב.')};
 $('cp').onclick=()=>navigator.clipboard.writeText($('o').textContent).then(()=>say('הועתק.'));
 </script></body></html>
